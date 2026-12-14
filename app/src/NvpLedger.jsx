@@ -1,3 +1,4 @@
+import FunnelEvolution from "./FunnelEvolution.jsx";
 import { useMemo, useState } from "react";
 
 // NVP Bucket Ledger: every creative's spend in each period (day or week) is
@@ -148,6 +149,8 @@ export default function NvpLedger({ ads, days, baselineNc = 0, roasLabel = "ROAS
             );
           })}
         </div>
+
+        <FunnelEvolution ads={product === "All" ? ads : ads.filter(a => a.product === product)} days={days} buckets={BUCKETS} bucketOf={bucketOf} start={start} end={end} />
 
         <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 4px", color: "#1F2937" }}>{rows === "Week" ? "Weekly" : "Daily"} evolution</h3>
         <p style={{ fontSize: 11, color: "#9CA3AF", margin: "0 0 10px" }}>
