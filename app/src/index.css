@@ -55,3 +55,5 @@ input, select, textarea {
 /* Tab bar scrolls sideways on narrow screens without showing a scrollbar. */
 .tabbar { scrollbar-width: none; }
 .tabbar::-webkit-scrollbar { display: none; }
+.about summary::-webkit-details-marker { display: none; }
+.about[open] .chev { visibility: hidden; }

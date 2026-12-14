@@ -1017,36 +1017,57 @@ export default function Dashboard() {
 
   return (
     <div style={{ fontFamily: "var(--font-body)", background: "var(--d-bg)", minHeight: "100vh" }}>
-      <header style={{ background: "var(--d-green)", color: "var(--d-cream)", padding: "18px 24px", marginBottom: 24 }}>
-        <div style={{ maxWidth: 1280, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 20, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
-            <div style={{ fontFamily: "var(--font-heading)", fontSize: 26, fontWeight: 700, letterSpacing: -0.3, whiteSpace: "nowrap" }}>{manifest.brand?.name}</div>
-            <span style={{ width: 1, height: 36, background: "rgba(246,244,240,0.22)" }} />
+      <header style={{ background: "linear-gradient(180deg, #1D1A16 0%, #171512 100%)", color: "var(--d-cream)", padding: "22px 24px", marginBottom: 20, borderBottom: "1px solid rgba(246,244,240,0.08)" }}>
+        <div style={{ maxWidth: 1280, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 24, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <div aria-hidden style={{ width: 42, height: 42, borderRadius: 12, background: "linear-gradient(135deg, #2F6BE0 0%, #1F5FD0 55%, #173F8F 100%)", display: "grid", placeItems: "center", boxShadow: "0 6px 18px rgba(31,95,208,0.35), inset 0 1px 0 rgba(255,255,255,0.25)" }}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round"><path d="M2 12h3l2-6 4 12 3-9 2 5 2-2h4" /></svg>
+            </div>
             <div>
-              <div style={{ fontFamily: "var(--font-heading)", fontSize: 22, fontWeight: 600, letterSpacing: -0.2, lineHeight: 1.1 }}>Creative Performance</div>
-              <div style={{ fontSize: 11, color: "rgba(246,244,240,0.65)", marginTop: 3, letterSpacing: 0.3 }}>Meta only · updated about every 3 hours</div>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
+                <span style={{ fontFamily: "var(--font-heading)", fontSize: 22, fontWeight: 700, letterSpacing: -0.4 }}>{manifest.brand?.name}</span>
+                <span style={{ fontFamily: "var(--font-heading)", fontSize: 22, fontWeight: 500, letterSpacing: -0.4, color: "rgba(246,244,240,0.55)" }}>Creative Performance</span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "rgba(246,244,240,0.6)", marginTop: 4 }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "#86EFAC", fontWeight: 600 }}>
+                  <span style={{ width: 7, height: 7, borderRadius: 99, background: "#22C55E", boxShadow: "0 0 0 3px rgba(34,197,94,0.18)" }} />Live
+                </span>
+                <span>·</span><span>Meta ads via Triple Whale</span><span>·</span><span>refreshes about every 3 hours</span>
+              </div>
             </div>
           </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {[
-              ["Data", `${manifest.period.start.slice(0, 10)} → ${manifest.period.end.slice(0, 10)}`],
+          {(() => {
+            const d = s => new Date(s.slice(0, 10) + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+            const mins = Math.max(0, Math.round((Date.now() - new Date(manifest.generated_at)) / 60000));
+            const ago = mins < 60 ? `${mins} min ago` : mins < 1440 ? `${Math.round(mins / 60)} h ago` : `${Math.round(mins / 1440)} d ago`;
+            const stats = [
+              ["Data", `${d(manifest.period.start)} – ${d(manifest.period.end)}, ${manifest.period.end.slice(0, 4)}`],
               ["Creatives", ads.length.toLocaleString()],
               ["Revenue", "Meta-reported"],
-              ["Refreshed", new Date(manifest.generated_at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })],
-            ].map(([k, v]) => (
-              <div key={k} style={{ background: "rgba(246,244,240,0.10)", border: "1px solid rgba(246,244,240,0.22)", borderRadius: 999, padding: "6px 12px", fontSize: 11 }}>
-                <span style={{ color: "rgba(246,244,240,0.6)", marginRight: 6 }}>{k}</span><span style={{ fontWeight: 600 }}>{v}</span>
+              ["Updated", ago, new Date(manifest.generated_at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })],
+            ];
+            return (
+              <div style={{ display: "flex", background: "rgba(246,244,240,0.06)", border: "1px solid rgba(246,244,240,0.12)", borderRadius: 14, overflow: "hidden" }}>
+                {stats.map(([k, v, title], i) => (
+                  <div key={k} title={title} style={{ padding: "9px 16px", borderLeft: i ? "1px solid rgba(246,244,240,0.10)" : "none" }}>
+                    <div style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: 0.8, color: "rgba(246,244,240,0.5)", fontWeight: 600 }}>{k}</div>
+                    <div style={{ fontSize: 13, fontWeight: 600, marginTop: 2, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{v}</div>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            );
+          })()}
         </div>
       </header>
       <div style={{ maxWidth: 1280, margin: "0 auto", padding: "0 24px 40px" }}>
 
         {manifest.scope_note && (
-          <details style={{ marginBottom: 16, padding: "10px 14px", background: "#fff", border: "1px solid var(--d-line)", borderRadius: 10 }}>
-            <summary style={{ fontSize: 12, fontWeight: 600, color: "var(--d-green)", cursor: "pointer" }}>
-              About this data <span style={{ fontWeight: 400, color: "var(--d-muted)" }}>· {manifest.attribution?.primary ?? "—"} · {(manifest.ad_accounts || []).length || 1} ad account{(manifest.ad_accounts || []).length === 1 ? "" : "s"}{manifest.account_spend ? ": " + Object.entries(manifest.account_spend).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${fmt(v)}`).join(" · ") : ""}</span>
+          <details className="about" style={{ marginBottom: 14, padding: "9px 14px", background: "rgba(255,255,255,0.6)", border: "1px solid var(--d-line)", borderRadius: 10 }}>
+            <summary style={{ fontSize: 12, fontWeight: 600, color: "#24211C", cursor: "pointer", listStyle: "none", display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ width: 18, height: 18, borderRadius: 99, background: "#EFEBE4", color: "#6E685E", display: "grid", placeItems: "center", fontSize: 11, fontWeight: 700 }}>i</span>
+              About this data
+              <span style={{ fontWeight: 400, color: "var(--d-muted)" }}>{manifest.attribution?.primary ?? "—"} · {(manifest.ad_accounts || []).length || 1} Meta ad account{(manifest.ad_accounts || []).length > 1 ? "s" : ""}{manifest.account_spend ? ` · ${fmt(Object.values(manifest.account_spend).reduce((a, b) => a + b, 0))} spend` : ""}</span>
+              <span className="chev" style={{ marginLeft: "auto", color: "#9CA3AF", fontSize: 11 }}>Details ▾</span>
             </summary>
             <div style={{ fontSize: 11, color: "var(--d-muted)", lineHeight: 1.6, marginTop: 8 }}>{manifest.scope_note}</div>
           </details>
