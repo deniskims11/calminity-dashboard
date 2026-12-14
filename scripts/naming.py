@@ -68,6 +68,30 @@ def _tags():
     return _TAGS
 
 
+# Fallback for creatives we haven't transcript-tagged yet (small spend): the concept (and only an obvious
+# angle) from Calminity's own topic keyword in the ad name. Never used when data/tags_v2.json has the creative.
+_KW = [
+    (r"PARASIT", "Gut Health", "Parasites (728 Hz)"), (r"\bGUT\b", "Gut Health", None),
+    (r"\bBLOOD\b|LYMPHEDEMA", "Circulation", None), (r"NEUROPATHY", "Neuropathy", None),
+    (r"\bKNEE", "Body Pain", "Knee"), (r"SCIATICA", "Body Pain", "Sciatica"), (r"FIBRO", "Body Pain", "Fibromyalgia"),
+    (r"\bJOINT|\bPAIN\b|TISSUE", "Body Pain", None), (r"\bSLEEP", "Sleep", None), (r"\bCORTISOL|\bSTRESS", "Mental Health", None),
+    (r"\bED\b", "Erectile Dysfunction", None), (r"TINNITUS", "Tinnitus", None), (r"JOWLS", "Skin", "Jowls"),
+    (r"VISCERAL", "Weight Loss", "Visceral fat"), (r"\bRIFE|\bROYAL", "General Health", "Rife"),
+    (r"FREQUENC|CONSPIRACY|SCAM|SKEPTIC|ALTERNATIVE|TARIFF|TARRIF|PRICE|SALE|OFFER|APOLOGY|USVSTHEM|BLACKFRIDAY|\bBF\b|GIFT|SCARCITY|HISTORY", "General Health", None),
+]
+_NO_CONCEPT = re.compile(r"\bHAIR|\bKIDNEY|\bLIVER", re.I)
+
+
+def _from_name(name):
+    n = re.sub(r"[^A-Z0-9 ]", " ", (name or "").upper())
+    if _NO_CONCEPT.search(n):
+        return {}
+    for rx, concept, angle in _KW:
+        if re.search(rx, n):
+            return {"concept": concept, **({"angle": angle} if angle else {})}
+    return {}
+
+
 def parse(name, adset="", campaign=""):
     """Calminity: creative number (#1178, FG__683) + funnel (TOF/MOF/BOF) from the ad name; concept, angle,
     ICP and format from data/tags_v2.json keyed by creative number. Ads not in the tag file show as (untagged)."""
@@ -89,4 +113,9 @@ def parse(name, adset="", campaign=""):
     if tag:
         out.update({k: v for k, v in tag.items() if k in FIELDS and v})
         out["structured"] = True
+    else:
+        guess = _from_name(name)
+        if guess:
+            out.update(guess)
+            out["script"] = "Concept from ad name (not reviewed)"
     return out
