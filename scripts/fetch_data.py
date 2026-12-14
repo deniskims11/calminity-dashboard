@@ -36,6 +36,27 @@ DIMS = ["product", "angle", "sub_angle", "concept", "icp", "script", "format", "
         "strategist", "editor", "hook", "batch", "landing_page"]
 
 
+
+_RT = None
+
+
+def reviewed_tags(ad_ids):
+    """Transcript-reviewed tags (data/tags_v2.json, from the DASHBOARD_TAGS secret): {"by_ad": {meta ad id: {concept, angle,
+    icp, format}}}. Keyed by Meta ad id because Calminity reuses creative numbers for different videos."""
+    global _RT
+    if _RT is None:
+        import json as _j
+        f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "tags_v2.json")
+        try:
+            d = _j.load(open(f)) or {}
+            _RT = d.get("by_ad") or {i: d["t"][k] for i, k in (d.get("a") or {}).items()}
+        except (OSError, ValueError):
+            _RT = {}
+    for i in ad_ids:
+        if str(i) in _RT:
+            return dict(_RT[str(i)])
+    return None
+
 def load_env():
     """Local runs: read KEY=value lines from ./.env (gitignored) for anything not already set."""
     f = ROOT / ".env"
@@ -118,7 +139,9 @@ def pull(c, key, start, end):
                    sum(order_revenue) AS px_rev, sum(orders_quantity) AS px_orders,
                    sum(new_customer_order_revenue) AS nc_rev, sum(new_customer_orders) AS nc_orders,
                    sum(new_visitors) AS nv, sum(unique_visitors) AS vis,
-                   sum(impressions) AS imps, sum(outbound_clicks) AS clk
+                   sum(impressions) AS imps, sum(outbound_clicks) AS clk,
+                   sum(total_video_view) AS vplay, sum(video_p25_watched) AS v25, sum(video_p50_watched) AS v50,
+                   sum(video_p75_watched) AS v75, sum(video_p100_watched) AS v100
             FROM pixel_joined_tvf() WHERE {META} AND event_date BETWEEN '{a}' AND '{b}'
             GROUP BY ad, d HAVING spend > 0 OR meta_rev > 0 OR px_rev > 0""", a, b, key)
         d = x + timedelta(days=1)
@@ -130,7 +153,7 @@ def pull(c, key, start, end):
                argMaxIf(video_url, event_date, video_url != '') AS vurl,
                argMaxIf(ad_image_url, event_date, ad_image_url != '') AS img,
                argMaxIf(destination_url, event_date, destination_url != '') AS dest,
-               argMax(ad_type, event_date) AS kind, sum(spend) AS total
+               argMax(ad_type, event_date) AS kind, max(video_duration) AS vdur, sum(spend) AS total
         FROM pixel_joined_tvf() WHERE {META} AND event_date BETWEEN '{s}' AND '{e}'
         GROUP BY ad HAVING total > 0""", s, e, key)
     first = sql(shop, f"""
@@ -178,18 +201,19 @@ def build(c, daily, ads, first, start, end):
             for k, v in a["tags"].items():
                 tags.setdefault(k, v)
         ids = [a["ad"] for a in rows]
-        dd, wk = defaultdict(lambda: [0.0] * 9), defaultdict(lambda: [0.0] * 4)
+        # dd row: 9 core metrics, then video plays and plays reaching 25/50/75/100% (Meta, via Triple Whale)
+        dd, wk = defaultdict(lambda: [0.0] * 14), defaultdict(lambda: [0.0] * 4)
         for i in ids:
             for r in per.get(i, []):
                 d = r["d"][:10]
-                vals = [n(r[k]) for k in ("spend", "meta_rev", "meta_orders", "nc_rev", "nc_orders", "nv", "vis", "imps", "clk")]
+                vals = [n(r.get(k)) for k in ("spend", "meta_rev", "meta_orders", "nc_rev", "nc_orders", "nv", "vis", "imps", "clk", "vplay", "v25", "v50", "v75", "v100")]
                 v = dd[didx[d]]
                 for j, x in enumerate(vals):
                     v[j] += x
                 w = wk[widx[monday(d)]]
                 w[0] += vals[0]; w[1] += vals[1]; w[2] += vals[3]; w[3] += vals[4]
-        t = [sum(v[j] for v in dd.values()) for j in range(9)]
-        spend, rev, txns, nc_rev, nc_txns, nv, vis, imps, clk = t
+        t = [sum(v[j] for v in dd.values()) for j in range(14)]
+        spend, rev, txns, nc_rev, nc_txns, nv, vis, imps, clk, vplay, v25, v50, v75, v100 = t
         if spend <= 0 and rev <= 0:
             continue
         firsts = sorted(first[i] for i in ids if first.get(i))
@@ -201,7 +225,8 @@ def build(c, daily, ads, first, start, end):
              "impressions": imps, "clicks": clk, "roas": round(rev / spend, 4) if spend else 0,
              "pct_new": round(nc_txns / txns * 100, 2) if txns else None, "aov": round(rev / txns, 2) if txns else None,
              "cpa": round(spend / txns, 4) if txns else None, "cpm": round(spend / imps * 1000, 4) if imps else 0,
-             "cpc": round(spend / clk, 4) if clk else None, "ctr": round(clk / imps * 100, 4) if imps else None}
+             "cpc": round(spend / clk, 4) if clk else None, "ctr": round(clk / imps * 100, 4) if imps else None,
+             "vplay": vplay, "v25": v25, "v50": v50, "v75": v75, "v100": v100}
         m["pixel_roas"] = m["meta_roas"] = m["roas"]
         if fd and fd >= start_s:
             cut = (date.fromisoformat(fd) + timedelta(days=13)).isoformat()
@@ -219,7 +244,13 @@ def build(c, daily, ads, first, start, end):
         dt = fd[2:4] + fd[5:7] + fd[8:10] if fd else None
         carry = bool(fd and fd < start_s)
         mature = bool(fd and (end - date.fromisoformat(fd)).days >= MATURE_DAYS)
-        conv = "renamed" if tags.get("structured") else "inferred" if tags.get("concept") else "untagged"
+        conv = "renamed" if tags.get("structured") else "inferred" if (tags.get("angle") or tags.get("concept")) else "untagged"
+        rt = reviewed_tags(ids)
+        if rt:
+            tags.update(rt); tags["structured"] = True; tags["script"] = "Reviewed (video watched)"
+            if rt.get("format"):
+                fmt = rt["format"]
+            conv = "renamed"
         rec = {"ad_name": tags.get("display") or clean(top.get("name")) or top["ad"],
                "creative_key": tags.get("creative_key") or gk, "new_ad_name": clean(top.get("name")),
                **{k: tags.get(k) for k in DIMS}, "format": fmt, "funnel": tags.get("funnel"),
@@ -232,7 +263,8 @@ def build(c, daily, ads, first, start, end):
                "buying_type": bt.group(1).upper() if bt else None, "attribution_window": None, "geo": None,
                "date": dt, "launch_date": fd, "meta_ad_ids": ids, "metrics": m,
                "wk": [[k, round(v[0], 2), round(v[1], 2), round(v[2], 2), v[3]] for k, v in sorted(wk.items())],
-               "dd": [[k] + [r2(x) for x in v] for k, v in sorted(dd.items())],
+               "dd": [[k] + [r2(x) for x in (v if any(v[9:]) else v[:9])] for k, v in sorted(dd.items())],
+               "video_seconds": max((n(a.get("vdur")) for a in rows), default=0) or None,
                "ad_account": act, "thumbnail_candidates": ([image] if image else []) + [f"{THUMBS}/{act}/{ids[0]}.jpg"],
                "thumbnail_url": image or f"{THUMBS}/{act}/{ids[0]}.jpg",
                "preview_link": manager_url(biz.get(acct_id(act), ""), acct_id(act), ids[0]), "video_url": video,

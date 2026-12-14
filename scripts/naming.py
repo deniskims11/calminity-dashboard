@@ -90,7 +90,7 @@ def _from_name(name):
         return {}
     for rx, concept, angle in _KW:
         if re.search(rx, n):
-            return {"concept": concept, **({"angle": angle} if angle else {})}
+            return {"angle": concept, **({"sub_angle": angle} if angle else {})}   # dashboard: Angle -> Sub-angle
     return {}
 
 
@@ -107,17 +107,13 @@ def parse(name, adset="", campaign=""):
             break
     if num:
         out["creative_no"] = "#" + num
-        out["creative_key"] = "N" + num
     f = _FUNNEL.search(name or "") or _FUNNEL.search(adset or "")
     if f:
         out["funnel"] = f.group(1).upper()
-    tag = _tags().get(num or "")
-    if tag:
-        out.update({k: v for k, v in tag.items() if k in FIELDS and v})
-        out["structured"] = True
-    else:
+    # reviewed tags are applied per Meta ad id in fetch_data.py (apply_reviewed_tags); this is the fallback only
+    if True:
         guess = _from_name(name)
         if guess:
             out.update(guess)
-            out["script"] = "Concept from ad name (not reviewed)"
+            out["script"] = "From ad name only (not reviewed)"
     return out

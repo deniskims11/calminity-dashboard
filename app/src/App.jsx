@@ -4,6 +4,8 @@ import NvpLedger from "./NvpLedger.jsx";
 import Attribution from "./Attribution.jsx";
 import { openExternal, adsManagerUrl, setBrand } from "./links.js";
 import AdPreview, { PlayBadge, playable } from "./AdPreview.jsx";
+import Glance from "./Glance.jsx";
+import VideoTab from "./Video.jsx";
 import { useEffect, useMemo, useState } from "react";
 import {
   BarChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
@@ -22,7 +24,7 @@ const fmtPct = (n) => n == null ? "—" : `${Number(n).toFixed(1)}%`;
 const MAX_AN_RULES = 8;
 const DEPTH_BG = ["transparent", "#F9FAFB", "#F3F4F6", "#F3F4F6", "#E5E7EB"];
 const depthBg = (d) => DEPTH_BG[Math.min(d, DEPTH_BG.length - 1)];
-const TABS = ["Overview", "Attribution", "Win Rate", "Angles", "Sub-Angles", "Concepts", "ICP", "Formats", "NVP Buckets", "Breakdowns", "Analysis", "Data Clean Up"];
+const TABS = ["Overview", "Attribution", "Win Rate", "Angles", "Sub-Angles", "Video", "Concepts", "ICP", "Formats", "NVP Buckets", "Breakdowns", "Analysis", "Data Clean Up"];
 const THRESHOLDS = ["$1K", "$5K", "$15K", "$25K", "$50K", "$100K", "$150K+"];
 
 // Coloured relative to the account baseline (set from the manifest), so the
@@ -125,12 +127,12 @@ function periodAds(ads, days, startYy, endYy) {
   if (lo < 0 || hi < lo) return [];
   const out = [];
   for (const a of ads) {
-    const t = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const t = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     for (const r of a.dd || []) {
       if (r[0] < lo || r[0] > hi) continue;
-      for (let j = 0; j < 9; j++) t[j] += r[j + 1];
+      for (let j = 0; j < 14; j++) t[j] += r[j + 1] || 0;
     }
-    const [spend, rev, txns, nc_rev, nc_txns, nv, vis, imps, clicks] = t;
+    const [spend, rev, txns, nc_rev, nc_txns, nv, vis, imps, clicks, vplay, v25, v50, v75, v100] = t;
     // Keep creatives with any activity in the range (late new-customer revenue or visits
     // can land on days without spend).
     if (spend <= 0 && rev <= 0 && nc_rev <= 0 && txns <= 0 && nc_txns <= 0 && vis <= 0 && clicks <= 0 && imps <= 0) continue;
@@ -143,6 +145,7 @@ function periodAds(ads, days, startYy, endYy) {
       aov: txns ? rev / txns : null, cpa: txns ? spend / txns : null,
       cpm: imps ? (spend / imps) * 1000 : 0, cpc: clicks ? spend / clicks : null,
       ctr: imps ? (clicks / imps) * 100 : null, cvr: clicks ? (txns / clicks) * 100 : null,
+      vplay, v25, v50, v75, v100,
     };
     // Weekly rows trimmed to the same range, rebuilt from daily data.
     out.push({ ...a, metrics: m });
@@ -371,7 +374,10 @@ const pct2 = v => v == null ? "—" : `${v.toFixed(2)}%`;
 const CMP = { on: false, ads: [], label: "", cache: {} };
 const cmpRow = (dim, name) => {
   if (!CMP.on || !dim) return null;
-  if (!CMP.cache[dim]) CMP.cache[dim] = new Map(toBreakdownRows(groupBy(CMP.ads, dim)).map(r => [String(r.name), r]));
+  if (!CMP.cache[dim]) {
+    const src = dim === "_sa" ? CMP.ads.map(a => a.sub_angle ? { ...a, _sa: `${a.sub_angle} · ${a.angle ?? "?"}` } : a) : CMP.ads;
+    CMP.cache[dim] = new Map(toBreakdownRows(groupBy(src, dim)).map(r => [String(r.name), r]));
+  }
   return CMP.cache[dim].get(String(name)) || { _none: true };
 };
 function Delta({ cur, prev, inverse = false }) {
@@ -415,7 +421,7 @@ function BreakdownTable({ rows, nameLabel = "Name", onRowClick, dim }) {
           <tr key={i} onClick={() => onRowClick?.(r)} style={{ borderBottom: "1px solid #F3F4F6", cursor: onRowClick ? "pointer" : "default" }}
               onMouseEnter={e => onRowClick && (e.currentTarget.style.background = "#F9FAFB")}
               onMouseLeave={e => onRowClick && (e.currentTarget.style.background = "transparent")}>
-            <td style={{ ...td, fontWeight: 600 }}>{r.name}</td>
+            <td style={{ ...td, fontWeight: 600, color: r.name === "(untagged)" ? "#9CA3AF" : undefined }}>{r.name === "(untagged)" ? "Not tagged" : r.name}</td>
             <td style={{ ...td, textAlign: "right", color: "#6B7280" }}>{fmtNum(r.creatives)}</td>
             {(() => { const p = cmpRow(dim, r.name); r._p = p && (p._none ? "new" : p); return null; })()}
             <td style={{ ...td, textAlign: "right", fontWeight: 500 }}>{fmt(r.spend)}<Delta cur={r.spend} prev={r._p === "new" ? "new" : r._p?.spend} /></td>
@@ -463,7 +469,7 @@ function WinRateTable({ wrData }) {
     return { total, rows: sorted };
   }, [wrData, sort]);
   return (
-    <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", overflowX: "auto" }}>
+    <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", overflowX: "auto" }}>
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
         <thead>
           <tr style={{ borderBottom: "2px solid #E5E7EB" }}>
@@ -746,7 +752,16 @@ export default function Dashboard() {
   const concepts = useMemo(() => toBreakdownRows(groupBy(ads, "concept")), [ads]);
   const angles = useMemo(() => toBreakdownRows(groupBy(ads, "angle")), [ads]);
   const icps = useMemo(() => toBreakdownRows(groupBy(ads, "icp")), [ads]);
-  const subAngles = useMemo(() => toBreakdownRows(groupBy(ads, "sub_angle")), [ads]);
+  const subAngles = useMemo(() => toBreakdownRows(groupBy(ads.map(a => a.sub_angle ? { ...a, _sa: `${a.sub_angle} · ${a.angle ?? "?"}` } : a), "_sa")), [ads]);
+  // Angles tab: Angle -> Sub-angle tree (expand an angle to see its sub-angles).
+  const angleTree = useMemo(() => {
+    const build = (rows, dims) => {
+      const [d, ...rest] = dims; const g = new Map();
+      for (const a of rows) { const v = a[d] ?? (d === "sub_angle" ? "No sub-angle" : "(untagged)"); if (!g.has(v)) g.set(v, []); g.get(v).push(a); }
+      return [...g.entries()].map(([v, rs]) => ({ value: v, dim: d, ads: rs, agg: aggregate(rs), children: rest.length ? build(rs, rest) : null }));
+    };
+    return build(ads, ["angle", "sub_angle"]);
+  }, [ads]);
   const awareness = useMemo(() => toBreakdownRows(groupBy(ads, "awareness_stage")), [ads]);
   const scripts = useMemo(() => toBreakdownRows(groupBy(ads, "script")), [ads]);
   const formatList = useMemo(
@@ -761,9 +776,9 @@ export default function Dashboard() {
   const creatorConceptGroups = useMemo(() => {
     const filtered = ads.filter(a =>
       (a.metrics.spend || 0) >= ccMinSpend &&
-      (!ccSearch || [a.angle, a.concept].some(v => (v || "").toLowerCase().includes(ccSearch.toLowerCase())))
+      (!ccSearch || [a.angle, a.format].some(v => (v || "").toLowerCase().includes(ccSearch.toLowerCase())))
     );
-    return multiGroupBy(filtered, ["angle", "concept"])
+    return multiGroupBy(filtered, ["angle", "format"])
       .map(g => ({ ...g, name: g.values.join(" × ") }))
       .sort((a, b) => b.spend - a.spend);
   }, [ads, ccMinSpend, ccSearch]);
@@ -1049,7 +1064,7 @@ export default function Dashboard() {
           setEnd={setDateEnd}
         />
 
-        <div style={{ display: "flex", gap: 4, marginBottom: 22, padding: 5, background: "#fff", border: "1px solid var(--d-line)", borderRadius: 12, overflowX: "auto" }}>
+        <div className="tabbar" style={{ display: "flex", gap: 4, marginBottom: 22, padding: 5, background: "rgba(255,255,255,0.92)", backdropFilter: "blur(8px)", border: "1px solid var(--d-line)", borderRadius: 12, overflowX: "auto", position: "sticky", top: 8, zIndex: 30, boxShadow: "0 4px 14px rgba(23,21,18,0.06)" }}>
           {visibleTabs.map(t => (
             <button key={t} onClick={() => setTab(t)} style={{
               padding: "9px 16px", border: "none", borderRadius: 8, cursor: "pointer", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap",
@@ -1077,10 +1092,10 @@ export default function Dashboard() {
                   { label: "AOV", value: totals.txns ? `$${(totals.rev / totals.txns).toFixed(0)}` : "—", sub: "rev / purchases" },
                 ]),
               ].map((kpi, i) => (
-                <div key={i} style={{ background: "#fff", borderRadius: 10, padding: "16px 14px", border: "1px solid #E5E7EB" }}>
+                <div key={i} style={{ background: "#fff", borderRadius: 12, padding: "16px 16px 14px", border: "1px solid var(--d-line)" }}>
                   <div style={{ fontSize: 10, color: "#9CA3AF", fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.5 }}>{kpi.label}</div>
                   <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 4 }}>
-                    <div style={{ fontSize: 20, fontWeight: 700, color: "#171512" }}>{kpi.value}</div>
+                    <div style={{ fontSize: 24, fontWeight: 700, color: "#171512", fontFamily: "var(--font-heading)", letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}>{kpi.value}</div>
                     {cmp && kpi.k && <Delta cur={totals[kpi.k]} prev={cmp.totals[kpi.k]} />}
                   </div>
                   {cmp && kpi.k && <div style={{ fontSize: 10, color: "#9CA3AF" }}>vs {kpi.k === "spend" || kpi.k === "rev" ? fmt(cmp.totals[kpi.k]) : kpi.k.includes("roas") ? `${(cmp.totals[kpi.k] ?? 0).toFixed(2)}x` : fmtPct(cmp.totals[kpi.k])} prev. period</div>}
@@ -1089,15 +1104,17 @@ export default function Dashboard() {
               ))}
             </div>
 
+            <Glance ads={ads} baseline={BASELINE.roas || 1} onOpen={openModal} />
+
             {canActivity && (
-              <div style={{ background: "#fff", borderRadius: 10, padding: 20, border: "1px solid #E5E7EB", marginBottom: 20 }}>
+              <div style={{ background: "#fff", borderRadius: 12, padding: 20, border: "1px solid var(--d-line)", marginBottom: 20 }}>
                 <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 10px", color: "#1F2937" }}>Daily metrics <span style={{ fontWeight: 400, fontSize: 11, color: "#9CA3AF" }}>· every creative in view, day by day for the calendar range · tick metrics to plot them</span></h3>
                 <DailyView ads={ads} days={manifest.days} start={isoOf(dateStart)} end={isoOf(dateEnd)} roasLabel="Meta ROAS" hasNc={HAS_NC} />
               </div>
             )}
 
             {weeklyTotals.rows.length > 0 && (
-              <div style={{ background: "#fff", borderRadius: 10, padding: 20, border: "1px solid #E5E7EB", marginBottom: 20 }}>
+              <div style={{ background: "#fff", borderRadius: 12, padding: 20, border: "1px solid var(--d-line)", marginBottom: 20 }}>
                 <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 16px", color: "#1F2937" }}>Weekly spend, revenue & ROAS <span style={{ fontWeight: 400, fontSize: 11, color: "#9CA3AF" }}>· calendar weeks (Mon start); first and last weeks are partial</span></h3>
                 <ResponsiveContainer width="100%" height={280}>
                   <ComposedChart data={weeklyTotals.rows}>
@@ -1117,7 +1134,7 @@ export default function Dashboard() {
             )}
 
             {weeklyMix.rows.length > 0 && (
-              <div style={{ background: "#fff", borderRadius: 10, padding: 20, border: "1px solid #E5E7EB", marginBottom: 20 }}>
+              <div style={{ background: "#fff", borderRadius: 12, padding: 20, border: "1px solid var(--d-line)", marginBottom: 20 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
                   <h3 style={{ fontSize: 14, fontWeight: 600, margin: 0, color: "#1F2937" }}>Weekly spend mix <span style={{ fontWeight: 400, fontSize: 11, color: "#9CA3AF" }}>· share of each week's spend, top 6 + other</span></h3>
                   <select value={wkDim} onChange={e => setWkDim(e.target.value)}
@@ -1141,7 +1158,7 @@ export default function Dashboard() {
               </div>
             )}
 
-            <div style={{ background: "#fff", borderRadius: 10, padding: 20, border: "1px solid #E5E7EB", marginBottom: 20 }}>
+            <div style={{ background: "#fff", borderRadius: 12, padding: 20, border: "1px solid var(--d-line)", marginBottom: 20 }}>
               <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 16px", color: "#1F2937" }}>Launch cohorts — spend, revenue & ROAS of creatives launched each month <span style={{ fontWeight: 400, fontSize: 11, color: "#9CA3AF" }}>· in-window spend; carry-over creatives excluded</span></h3>
               <ResponsiveContainer width="100%" height={280}>
                 <ComposedChart data={monthlyData}>
@@ -1159,7 +1176,7 @@ export default function Dashboard() {
               </ResponsiveContainer>
             </div>
 
-            <div style={{ background: "#fff", borderRadius: 10, padding: 20, border: "1px solid #E5E7EB" }}>
+            <div style={{ background: "#fff", borderRadius: 12, padding: 20, border: "1px solid var(--d-line)" }}>
               <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 16px", color: "#1F2937" }}>Creatives Launched per Month <span style={{ fontWeight: 400, fontSize: 11, color: "#9CA3AF" }}>· by first spend day; versions &amp; copies of one creative counted once; carry-over creatives excluded</span></h3>
               <ResponsiveContainer width="100%" height={240}>
                 <BarChart data={monthlyData}>
@@ -1174,6 +1191,8 @@ export default function Dashboard() {
             </div>
           </div>
         )}
+
+        {tab === "Video" && <VideoTab ads={ads} onOpen={openModal} />}
 
         {tab === "Attribution" && (
           <Attribution attr={manifest.attr} days={manifest.days || []} start={isoOf(dateStart)} end={isoOf(dateEnd)} />
@@ -1224,7 +1243,7 @@ export default function Dashboard() {
               </select>
             </div>
 
-            <div style={{ background: "#fff", borderRadius: 10, padding: 20, border: "1px solid #E5E7EB", marginBottom: 16 }}>
+            <div style={{ background: "#fff", borderRadius: 12, padding: 20, border: "1px solid var(--d-line)", marginBottom: 16 }}>
               <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 12px", color: "#1F2937" }}>
                 Win Rate Trend — {wrThreshold} ({wrFormat === "blended" ? "All formats" : wrFormat})
               </h3>
@@ -1246,7 +1265,7 @@ export default function Dashboard() {
             <WinRateTable wrData={wrData} />
 
             {wrByStrategist.length > 1 && (
-              <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", overflowX: "auto", marginTop: 16 }}>
+              <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", overflowX: "auto", marginTop: 16 }}>
                 <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 4px", color: "#1F2937" }}>Hit rate by strategist</h3>
                 <p style={{ fontSize: 11, color: "#9CA3AF", margin: "0 0 12px" }}>Share of each strategist's eligible launches reaching each spend level. Strategist comes from each brand's ad or ad set names; ads without one sit under "(untagged)". $50K+ lags — recent launches are still climbing.</p>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
@@ -1287,33 +1306,36 @@ export default function Dashboard() {
         )}
 
         {tab === "Angles" && (
-          <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", overflowX: "auto" }}>
-            <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 12px", color: "#1F2937" }}>Angle Performance ({angles.length} angles) · <span style={{ fontWeight: 400, color: "#9CA3AF" }}>click a row to drill into creatives</span></h3>
-            <BreakdownTable rows={angles} nameLabel="Angle" dim="angle" onRowClick={r => openModal(`Angle: ${r.name}`, `${r.creatives} creatives · Spend ${fmt(r.spend)}`, r.ads)} />
+          <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", overflowX: "auto" }}>
+            <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 4px", color: "#1F2937" }}>Angle → Sub-angle ({angles.length} angles)</h3>
+            <p style={{ fontSize: 11, color: "#9CA3AF", margin: "0 0 12px" }}>Click an angle to open its sub-angles, then a sub-angle to see its creatives. 📈 shows any row day by day. Win rates per angle are on the Sub-Angles and Breakdowns tabs.</p>
+            <TreeTable nodes={angleTree} dimLabels={["Angle", "Sub-angle"]}
+              onLeafClick={(node, path) => openModal(path.replaceAll("\u241F", " › "), `${node.agg.count} creatives · Spend ${fmt(node.agg.spend)}`, node.ads)}
+              onDaily={(node, path) => openModal(path.replaceAll("\u241F", " › "), `${node.agg.count} creatives · Spend ${fmt(node.agg.spend)}`, node.ads, "daily")} />
           </div>
         )}
         {tab === "Sub-Angles" && (
-          <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", overflowX: "auto" }}>
-            <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 12px", color: "#1F2937" }}>Sub-Angle Performance ({subAngles.length} sub-angles) · <span style={{ fontWeight: 400, color: "#9CA3AF" }}>click a row to drill into creatives</span></h3>
-            <BreakdownTable rows={subAngles} nameLabel="Sub-Angle" dim="sub_angle" onRowClick={r => openModal(`Sub-angle: ${r.name}`, `${r.creatives} creatives · Spend ${fmt(r.spend)}`, r.ads)} />
+          <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", overflowX: "auto" }}>
+            <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 12px", color: "#1F2937" }}>Sub-Angle Performance ({subAngles.length} sub-angles) · <span style={{ fontWeight: 400, color: "#9CA3AF" }}>each row is "sub-angle · its angle" · click a row to drill into creatives</span></h3>
+            <BreakdownTable rows={subAngles} nameLabel="Sub-Angle" dim="_sa" onRowClick={r => openModal(`Sub-angle: ${r.name}`, `${r.creatives} creatives · Spend ${fmt(r.spend)}`, r.ads)} />
           </div>
         )}
         {tab === "Formats" && (
-          <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", overflowX: "auto" }}>
+          <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", overflowX: "auto" }}>
             <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 12px", color: "#1F2937" }}>Format Performance ({formats.length} formats) · <span style={{ fontWeight: 400, color: "#9CA3AF" }}>click a row to drill into creatives</span></h3>
             <BreakdownTable rows={formats} nameLabel="Format" dim="format" onRowClick={r => openModal(`Format: ${r.name}`, `${r.creatives} creatives · Spend ${fmt(r.spend)}`, r.ads)} />
           </div>
         )}
 
         {tab === "Concepts" && (
-          <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", overflowX: "auto" }}>
+          <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", overflowX: "auto" }}>
             <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 12px", color: "#1F2937" }}>Concept Performance ({concepts.length} concepts) · <span style={{ fontWeight: 400, color: "#9CA3AF" }}>click a row to drill into creatives</span></h3>
             <BreakdownTable rows={concepts} nameLabel="Concept" dim="concept" onRowClick={r => openModal(`Concept: ${r.name}`, `${r.creatives} creatives · Spend ${fmt(r.spend)}`, r.ads)} />
           </div>
         )}
 
         {tab === "ICP" && (
-          <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", overflowX: "auto" }}>
+          <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", overflowX: "auto" }}>
             <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 12px", color: "#1F2937" }}>ICP Performance ({icps.length} segments) · <span style={{ fontWeight: 400, color: "#9CA3AF" }}>click a row to drill into creatives</span></h3>
             <BreakdownTable rows={icps} nameLabel="ICP" dim="icp" onRowClick={r => openModal(`ICP: ${r.name}`, `${r.creatives} creatives · Spend ${fmt(r.spend)}`, r.ads)} />
           </div>
@@ -1322,7 +1344,7 @@ export default function Dashboard() {
         {tab === "Breakdowns" && (
           <div>
             <div style={{ display: "flex", gap: 3, background: "#E5E7EB", borderRadius: 6, padding: 2, marginBottom: 16, width: "fit-content" }}>
-              {["Funnel (TOF/MOF/BOF)", "Format", "Awareness Stage", "Script", "Strategist", "Launch Status", "Angle × Concept"].map(v => (
+              {["Funnel (TOF/MOF/BOF)", "Format", "Awareness Stage", "Tag source", "Strategist", "Launch Status", "Angle × Format"].map(v => (
                 <button key={v} onClick={() => setBdView(v)} style={{
                   padding: "6px 14px", border: "none", borderRadius: 5, cursor: "pointer", fontSize: 12, fontWeight: 600,
                   background: bdView === v ? "#fff" : "transparent", color: bdView === v ? "#171512" : "#6B7280",
@@ -1331,21 +1353,21 @@ export default function Dashboard() {
             </div>
 
             {bdView === "Awareness Stage" && (
-              <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", overflowX: "auto" }}>
+              <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", overflowX: "auto" }}>
                 <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 12px", color: "#1F2937" }}>Performance by Awareness Stage ({awareness.length})</h3>
                 <BreakdownTable rows={awareness} nameLabel="Awareness Stage" dim="awareness_stage" onRowClick={r => openModal(`Awareness: ${r.name}`, `${r.creatives} creatives · Spend ${fmt(r.spend)}`, r.ads)} />
               </div>
             )}
 
-            {bdView === "Script" && (
-              <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", overflowX: "auto" }}>
-                <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 12px", color: "#1F2937" }}>Performance by Script / Hook ({scripts.length})</h3>
+            {bdView === "Tag source" && (
+              <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", overflowX: "auto" }}>
+                <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 12px", color: "#1F2937" }}>Performance by tag source ({scripts.length})</h3>
                 <BreakdownTable rows={scripts} nameLabel="Script" dim="script" onRowClick={r => openModal(`Script: ${r.name}`, `${r.creatives} creatives · Spend ${fmt(r.spend)}`, r.ads)} />
               </div>
             )}
 
             {bdView === "Funnel (TOF/MOF/BOF)" && (
-              <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", overflowX: "auto" }}>
+              <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", overflowX: "auto" }}>
                 <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 4px", color: "#1F2937" }}>Account efficiency by funnel stage</h3>
                 <p style={{ fontSize: 11, color: "#9CA3AF", margin: "0 0 12px" }}>Funnel stage comes from the ad or campaign name where it is written. For strategist × funnel, use Analysis → Strategist then Funnel Stage.</p>
                 <BreakdownTable rows={funnels} nameLabel="Funnel" dim="funnel" onRowClick={r => openModal(`Funnel: ${r.name}`, `${r.creatives} creatives · Spend ${fmt(r.spend)}`, r.ads)} />
@@ -1353,43 +1375,43 @@ export default function Dashboard() {
             )}
 
             {bdView === "Strategist" && (
-              <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", overflowX: "auto" }}>
+              <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", overflowX: "auto" }}>
                 <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 12px", color: "#1F2937" }}>Performance by Strategist ({strategists.length}) <span style={{ fontWeight: 400, fontSize: 11, color: "#9CA3AF" }}>· from the 10th field of renamed ad names; older names carry no strategist</span></h3>
                 <BreakdownTable rows={strategists} nameLabel="Strategist" dim="strategist" onRowClick={r => openModal(`Strategist: ${r.name}`, `${r.creatives} creatives · Spend ${fmt(r.spend)}`, r.ads)} />
               </div>
             )}
 
             {bdView === "Launch Status" && (
-              <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", overflowX: "auto" }}>
+              <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", overflowX: "auto" }}>
                 <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 12px", color: "#1F2937" }}>Carry-over vs new launches</h3>
                 <BreakdownTable rows={launchStatuses} nameLabel="Launch Status" dim="launch_status" onRowClick={r => openModal(`Launch status: ${r.name}`, `${r.creatives} creatives · Spend ${fmt(r.spend)}`, r.ads)} />
               </div>
             )}
 
             {bdView === "Format" && (
-              <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", overflowX: "auto" }}>
+              <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", overflowX: "auto" }}>
                 <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 12px", color: "#1F2937" }}>Performance by Format ({formats.length} formats)</h3>
                 <BreakdownTable rows={formats} nameLabel="Format" dim="format" onRowClick={r => openModal(`Format: ${r.name}`, `${r.creatives} creatives · Spend ${fmt(r.spend)}`, r.ads)} />
               </div>
             )}
 
-            {bdView === "Angle × Concept" && (
+            {bdView === "Angle × Format" && (
               <div>
                 <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 12, flexWrap: "wrap" }}>
-                  <input type="text" placeholder="Search angle or concept..." value={ccSearch} onChange={e => setCcSearch(e.target.value)}
+                  <input type="text" placeholder="Search angle or format..." value={ccSearch} onChange={e => setCcSearch(e.target.value)}
                     style={{ padding: "6px 10px", borderRadius: 6, border: "1px solid #D1D5DB", fontSize: 12, width: 240 }} />
                   <label style={{ fontSize: 12, color: "#6B7280" }}>Min spend: <strong style={{ color: "#171512" }}>{fmt(ccMinSpend)}</strong></label>
                   <input type="range" min={0} max={500000} step={1000} value={ccMinSpend} onChange={e => setCcMinSpend(+e.target.value)} style={{ width: 200 }} />
                   <span style={{ fontSize: 12, color: "#9CA3AF" }}>{creatorConceptGroups.length} rows · click to drill in</span>
                 </div>
-                <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", overflowX: "auto", maxHeight: 600, overflowY: "auto" }}>
+                <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", overflowX: "auto", maxHeight: 600, overflowY: "auto" }}>
                   <BreakdownTable rows={creatorConceptGroups.map(g => ({
                     name: g.name, creatives: g.count, ads: g.ads, spend: g.spend, revenue: g.rev, roas: g.roas,
                     ncroas: g.ncroas, nccpa: g.nccpa, pct_new_visitors: g.pct_new_visitors, purchases: g.txns, aov: g.aov, cpm: g.cpm, ctr: g.ctr, cvr: g.cvr,
                     winRate1k: (g.ads.filter(a => (a.metrics.spend||0) >= 1000).length / (g.ads.length||1)) * 100,
                     winRate15k: (g.ads.filter(a => (a.metrics.spend||0) >= 15000).length / (g.ads.length||1)) * 100,
                     winRate50k: (g.ads.filter(a => (a.metrics.spend||0) >= 50000).length / (g.ads.length||1)) * 100,
-                  }))} nameLabel="Angle × Concept" onRowClick={r => openModal(r.name, `${r.creatives} ads · Spend ${fmt(r.spend)}`, r.ads)} />
+                  }))} nameLabel="Angle × Format" onRowClick={r => openModal(r.name, `${r.creatives} ads · Spend ${fmt(r.spend)}`, r.ads)} />
                 </div>
               </div>
             )}
@@ -1416,7 +1438,7 @@ export default function Dashboard() {
 
         {tab === "Data Clean Up" && (
           <div>
-            <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", marginBottom: 16 }}>
+            <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", marginBottom: 16 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", marginBottom: 12, gap: 12 }}>
                 <p style={{ fontSize: 12, color: "#6B7280", margin: 0, maxWidth: 720 }}>
                   Review unique values parsed from ad names. Click any value to preview 10 sample ads + download full CSV.
@@ -1454,7 +1476,7 @@ export default function Dashboard() {
             </div>
 
             <div style={{ display: "grid", gridTemplateColumns: cleanSelectedValue ? "1fr 380px" : "1fr", gap: 16 }}>
-              <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", overflowX: "auto" }}>
+              <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", overflowX: "auto" }}>
                 <h3 style={{ fontSize: 14, fontWeight: 600, margin: "0 0 12px", color: "#1F2937" }}>
                   {cleanDim} — {cleanValuesForDim.length} unique values
                 </h3>
@@ -1463,7 +1485,7 @@ export default function Dashboard() {
               </div>
 
               {cleanSelectedValue && (
-                <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB" }}>
+                <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                     <h3 style={{ fontSize: 13, fontWeight: 600, margin: 0, color: "#1F2937" }}>Sample ads: <code>{cleanSelectedValue}</code></h3>
                     <button onClick={() => setCleanSelectedValue(null)} style={{ border: "none", background: "transparent", color: "#9CA3AF", cursor: "pointer", fontSize: 14 }}>×</button>
@@ -1947,7 +1969,7 @@ function TreeTable({ nodes, dimLabels, onLeafClick, onDaily, tendency, prevMap, 
             onMouseLeave={e => (e.currentTarget.style.background = depthBg(r.depth))}>
             <td style={{ ...td, paddingLeft: 10 + r.depth * 20, fontWeight: r.depth === 0 ? 600 : 500 }}>
               <span style={{ display: "inline-block", width: 14, color: "#9CA3AF" }}>{(!r.isLeaf || timeline) ? (r.isOpen ? "▼" : "▶") : "•"}</span>
-              {r.n.value}
+              <span style={{ color: r.n.value === "(untagged)" ? "#9CA3AF" : undefined }}>{r.n.value === "(untagged)" ? "Not tagged" : r.n.value}</span>
               <span style={{ fontSize: 10, color: "#9CA3AF", marginLeft: 6 }}>({r.n.agg.count})</span>
               {onDaily && <button onClick={e => { e.stopPropagation(); onDaily(r.n, r.path); }} title="By day"
                 style={{ marginLeft: 8, border: "1px solid #E5E7EB", background: "#fff", borderRadius: 4, cursor: "pointer", fontSize: 10, padding: "1px 5px" }}>📈</button>}
@@ -1977,7 +1999,7 @@ function TreeTable({ nodes, dimLabels, onLeafClick, onDaily, tendency, prevMap, 
 // -------- Analysis tab with row-based rule picker + tree table --------
 // Built-in starting points for the Analysis tab (definition-sheet hierarchy first).
 const BUILTIN_VIEWS = [
-  { name: "Angle › Sub-Angle › Concept", v: { r: [["angle", []], ["sub_angle", []], ["concept", []]], m: "spend" } },
+  { name: "Angle › Sub-Angle › Format", v: { r: [["angle", []], ["sub_angle", []], ["format", []]], m: "spend" } },
   { name: "Angle › Format", v: { r: [["angle", []], ["format", []]], m: "spend" } },
   { name: "Strategist › Angle › Format", v: { r: [["strategist", []], ["angle", []], ["format", []]], m: "spend" } },
   { name: "Format › Awareness", v: { r: [["format", []], ["awareness_stage", []]], m: "spend" } },
@@ -2079,9 +2101,9 @@ function AnalysisTab({ ads, prevInfo, days, range, compareOn, viewOf, applyView,
 
   return (
     <div>
-      <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", marginBottom: 16 }}>
+      <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", marginBottom: 16 }}>
         <ViewBar viewOf={viewOf} applyView={applyView} encodeView={encodeView} />
-        <h3 style={{ fontSize: 13, fontWeight: 700, color: "#1F2937", margin: "0 0 10px" }}>Concept Analysis</h3>
+        <h3 style={{ fontSize: 13, fontWeight: 700, color: "#1F2937", margin: "0 0 10px" }}>Angle Analysis</h3>
 
         {/* Rule rows */}
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -2210,7 +2232,7 @@ function AnalysisTab({ ads, prevInfo, days, range, compareOn, viewOf, applyView,
         <>
           <SpendMix tree={analysisTree} dims={activeDims} labels={ALL_DIMS_LABELS} baselineNc={BASELINE.ncroas}
             onAds={(name, rows) => openModal(name, `${rows.length} creatives`, rows)} />
-          <div style={{ background: "#fff", borderRadius: 10, padding: 16, border: "1px solid #E5E7EB", overflowX: "auto" }}>
+          <div style={{ background: "#fff", borderRadius: 12, padding: 16, border: "1px solid var(--d-line)", overflowX: "auto" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
               <h3 style={{ fontSize: 13, fontWeight: 600, margin: 0, color: "#1F2937" }}>Breakdown</h3>
               {[["Tendency", tendency, setTendency, prevInfo ? `vs previous period ${prevInfo.label}${prevInfo.empty ? " (no data)" : ""}` : "pick a date range (spend in period) to compare"],

@@ -77,6 +77,7 @@ export default function DailyView({ ads, days, start, end, roasLabel = "ROAS", h
   const rows = useMemo(() => dailyRows(ads, days || [], start, end), [ads, days, start, end]);
   const [picked, setPicked] = useState(["roas", "ncroas"]);
   const [gran, setGran] = useState("day");
+  const [showAll, setShowAll] = useState(false);
   const grouped = useMemo(() => groupRows(rows, gran), [rows, gran]);
   const label = r => gran === "day" ? r.date : gran === "week" ? `${r.first} → ${r.last}${r.n < 7 ? ` (${r.n}d)` : ""}` : `${r.date}${r.n < 28 ? ` (${r.n}d)` : ""}`;
   // Change vs the previous (older) chunk: WoW / MoM / DoD.
@@ -168,7 +169,7 @@ export default function DailyView({ ads, days, start, end, roasLabel = "ROAS", h
             <td style={td}>{tot.imps ? `$${((tot.spend / tot.imps) * 1000).toFixed(2)}` : "—"}</td>
             <td style={td}>—</td>
           </tr>
-          {grouped.map((r, i) => (
+          {(showAll ? grouped : grouped.slice(0, 14)).map((r, i) => (
             <tr key={r.date}>
               <td style={{ ...td, textAlign: "left", fontWeight: 600, color: "#1F2937" }}>{label(r)}</td>
               <td style={{ ...td, fontWeight: 600 }}>{money(r.spend)}{chg(i, "spend")}</td><td style={td}>{money(r.rev)}{chg(i, "rev")}</td>
@@ -181,6 +182,13 @@ export default function DailyView({ ads, days, start, end, roasLabel = "ROAS", h
           ))}
         </tbody>
       </table>
+      )}
+      {showTable && grouped.length > 14 && (
+        <div style={{ textAlign: "center", marginTop: 10 }}>
+          <button onClick={() => setShowAll(s => !s)} style={{ padding: "7px 14px", borderRadius: 8, border: "1px solid var(--d-line)", background: "#fff", cursor: "pointer", fontSize: 12, fontWeight: 600, color: "#24211C" }}>
+            {showAll ? "Show the latest 14 only" : `Show all ${grouped.length} ${gran === "day" ? "days" : gran === "week" ? "weeks" : "months"}`}
+          </button>
+        </div>
       )}
     </div>
   );

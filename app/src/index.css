@@ -51,3 +51,7 @@ button {
 input, select, textarea {
   font-family: var(--font-body);
 }
+
+/* Tab bar scrolls sideways on narrow screens without showing a scrollbar. */
+.tabbar { scrollbar-width: none; }
+.tabbar::-webkit-scrollbar { display: none; }

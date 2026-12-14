@@ -46,7 +46,7 @@ jobs:
       - name: Load creative tags (v2 concept map)
         run: |
           mkdir -p data
-          if [ -n "$DASHBOARD_TAGS" ]; then printf '%s' "$DASHBOARD_TAGS" > data/tags_v2.json; echo "tags loaded"; else echo "::notice::DASHBOARD_TAGS not set, concepts show as (untagged)"; fi
+          if [ -n "$DASHBOARD_TAGS" ]; then printf '%s' "$DASHBOARD_TAGS" | base64 -d | gunzip > data/tags_v2.json; echo "tags loaded: $(wc -c < data/tags_v2.json) bytes"; else echo "::notice::DASHBOARD_TAGS not set, concepts show as (untagged)"; fi
 
       - name: Pull data from Triple Whale
         run: python3 scripts/fetch_data.py
