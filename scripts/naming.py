@@ -76,8 +76,10 @@ _KW = [
     (r"\bKNEE", "Body Pain", "Knee"), (r"SCIATICA", "Body Pain", "Sciatica"), (r"FIBRO", "Body Pain", "Fibromyalgia"),
     (r"\bJOINT|\bPAIN\b|TISSUE", "Body Pain", None), (r"\bSLEEP", "Sleep", None), (r"\bCORTISOL|\bSTRESS", "Mental Health", None),
     (r"\bED\b", "Erectile Dysfunction", None), (r"TINNITUS", "Tinnitus", None), (r"JOWLS", "Skin", "Jowls"),
-    (r"VISCERAL", "Weight Loss", "Visceral fat"), (r"\bRIFE|\bROYAL", "General Health", "Rife"),
-    (r"FREQUENC|CONSPIRACY|SCAM|SKEPTIC|ALTERNATIVE|TARIFF|TARRIF|PRICE|SALE|OFFER|APOLOGY|USVSTHEM|BLACKFRIDAY|\bBF\b|GIFT|SCARCITY|HISTORY", "General Health", None),
+    (r"VISCERAL", "Weight Loss", "Visceral fat"), (r"\bRIFE|\bROYAL|CONSPIRACY", "General Health", "Rife conspiracy"),
+    (r"TARIFF|TARRIF|PRICE|\bSALE|OFFER|APOLOG|APPOLOG|BLACKFRIDAY|BLACK FRIDAY|\bBF\b|GIFT|SCARCITY|DISCOUNT|XMAS|CHRISTMAS|RESTOCK", "General Health", "Offer"),
+    (r"USVSTHEM|\bFAKE\b|\bSCAM\b|COPIES|AMAZON", "General Health", "Amazon copies"),
+    (r"FREQUENC|SKEPTIC|ALTERNATIVE|HISTORY", "General Health", None),
 ]
 _NO_CONCEPT = re.compile(r"\bHAIR|\bKIDNEY|\bLIVER", re.I)
 
