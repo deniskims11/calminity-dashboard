@@ -71,7 +71,7 @@ def _tags():
 # Fallback for creatives we haven't transcript-tagged yet (small spend): the concept (and only an obvious
 # angle) from Calminity's own topic keyword in the ad name. Never used when data/tags_v2.json has the creative.
 _KW = [
-    (r"PARASIT", "Gut Health", "Parasites (728 Hz)"), (r"\bGUT\b", "Gut Health", None),
+    (r"PARASIT", "Gut Health", "Parasites"), (r"\bGUT\b", "Gut Health", None),
     (r"\bBLOOD\b|LYMPHEDEMA", "Circulation", None), (r"NEUROPATHY", "Neuropathy", None),
     (r"\bKNEE", "Body Pain", "Knee"), (r"SCIATICA", "Body Pain", "Sciatica"), (r"FIBRO", "Body Pain", "Fibromyalgia"),
     (r"\bJOINT|\bPAIN\b|TISSUE", "Body Pain", None), (r"\bSLEEP", "Sleep", None), (r"\bCORTISOL|\bSTRESS", "Mental Health", None),
